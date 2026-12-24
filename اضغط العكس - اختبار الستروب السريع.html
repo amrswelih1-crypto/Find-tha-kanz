@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>اضغط العكس | اختبار الستروب السريع</title>
+    <!-- خط Cairo من Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* إعدادات الخط الأساسية والتصميم */
+        :root {
+            --font-main: 'Cairo', system-ui, -apple-system, sans-serif;
+        }
+
+        body {
+            font-family: var(--font-main);
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* حركة الاهتزاز عند الخسارة */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            15% { transform: translateX(-10px) rotate(-1deg); }
+            30% { transform: translateX(10px) rotate(1deg); }
+            45% { transform: translateX(-8px); }
+            60% { transform: translateX(8px); }
+            75% { transform: translateX(-4px); }
+            90% { transform: translateX(4px); }
+        }
+
+        .animate-shake {
+            animation: shake 0.45s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        /* نبضة خفيفة عند تغيير الأمر */
+        @keyframes rulePulse {
+            0% { transform: scale(1); }
+            40% { transform: scale(1.06); }
+            100% { transform: scale(1); }
+        }
+
+        .animate-rule-pulse {
+            animation: rulePulse 0.35s ease-out;
+        }
+
+        /* ظهور ناعم للكلمة */
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.82); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        .animate-pop-in {
+            animation: popIn 0.18s ease-out forwards;
+        }
+
+        /* ظل بارز للكلمات الملونة خصوصاً الأصفر للحفاظ على التباين */
+        .stroop-word-shadow {
+            text-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+        }
+
+        .stroop-yellow-outline {
+            text-shadow:
+                -1.5px -1.5px 0 rgba(15, 23, 42, 0.25),
+                 1.5px -1.5px 0 rgba(15, 23, 42, 0.25),
+                -1.5px  1.5px 0 rgba(15, 23, 42, 0.25),
+                 1.5px  1.5px 0 rgba(15, 23, 42, 0.25),
+                 0 4px 12px rgba(202, 138, 4, 0.25);
+        }
+
+        /* تأثير القصاصات الملونة (Confetti Canvas) */
+        #confettiCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 40;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center p-4 overflow-hidden">
+
+    <!-- كانفاس القصاصات الملونة لشاشة الفوز -->
+    <canvas id="confettiCanvas"></canvas>
+
+    <!-- البطاقة الرئيسية للعبة -->
+    <main id="gameCard" class="relative z-10 w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200/80 p-6 sm:p-8 transition-all duration-200">
+
+        <!-- الشريط العلوي: العنوان المصغر + زر كتم الصوت -->
+        <header class="flex items-center justify-between mb-6">
+            <div class="flex items-center gap-2">
+                <span class="inline-flex h-3 w-3 rounded-full bg-rose-500"></span>
+                <span class="font-bold text-slate-700 text-sm tracking-tight">اضغط العكس</span>
+            </div>
+
+            <button
+                id="muteBtn"
+                type="button"
+                aria-label="كتم أو تشغيل الصوت"
+                class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-600 text-xs font-bold transition"
+            >
+                <span id="muteIcon">🔊</span>
+                <span id="muteText">الصوت</span>
+            </button>
+        </header>
+
+        <!-- 1. شاشة البداية -->
+        <section id="startScreen" class="text-center py-4 space-y-6">
+            <div class="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-slate-900 text-white text-4xl shadow-lg mb-1">
+                ⚡
+            </div>
+
+            <div class="space-y-3">
+                <h1 class="text-4xl sm:text-5xl font-black text-slate-900 tracking-tight">
+                    اضغط العكس
+                </h1>
+                <p class="text-slate-600 text-base sm:text-lg leading-relaxed font-medium">
+                    اضغط لون الخط أو اقرأ الكلمة حسب الأمر فوق الشاشة — 10 إجابات صحيحة متتالية للوصول للكنز!
+                </p>
+            </div>
+
+            <!-- توضيح سريع للألوان -->
+            <div class="flex items-center justify-center gap-2 pt-1">
+                <span class="px-3 py-1 rounded-full bg-red-50 text-red-600 text-xs font-bold border border-red-100">أحمر</span>
+                <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-600 text-xs font-bold border border-blue-100">أزرق</span>
+                <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-600 text-xs font-bold border border-emerald-100">أخضر</span>
+                <span class="px-3 py-1 rounded-full bg-amber-50 text-amber-600 text-xs font-bold border border-amber-200">أصفر</span>
+            </div>
+
+            <button
+                id="startBtn"
+                type="button"
+                class="w-full py-4 px-6 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white text-xl font-extrabold shadow-lg shadow-slate-900/20 transition cursor-pointer"
+            >
+                ابدأ التحدي
+            </button>
+        </section>
+
+        <!-- 2. شاشة اللعب -->
+        <section id="playScreen" class="hidden space-y-6">
+            <!-- العداد والتقدم -->
+            <div class="flex items-center justify-between text-sm font-bold">
+                <span class="text-slate-500">التقدم</span>
+                <span id="scoreDisplay" class="px-3 py-1 rounded-full bg-slate-100 text-slate-900 text-base font-extrabold">
+                    0 / 10
+                </span>
+            </div>
+
+            <!-- شريط الأمر الحالي -->
+            <div id="ruleBanner" class="w-full py-3 px-4 rounded-2xl text-center font-black text-lg sm:text-xl transition-colors duration-200 border-2">
+                اضغط لون الخط!
+            </div>
+
+            <!-- شريط المؤقت -->
+            <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
+                <div
+                    id="timerBar"
+                    class="h-full bg-emerald-500 rounded-full transition-none"
+                    style="width: 100%;"
+                ></div>
+            </div>
+
+            <!-- منطقة الكلمة (الاختبار) -->
+            <div class="py-10 sm:py-12 rounded-3xl bg-slate-50 border border-slate-200/70 flex items-center justify-center min-h-[170px]">
+                <div
+                    id="stroopWord"
+                    class="text-6xl sm:text-7xl font-black tracking-tight select-none stroop-word-shadow"
+                >
+                    أحمر
+                </div>
+            </div>
+
+            <!-- أزرار الاختيار (زرّان فقط للسرعة والضغط) -->
+            <div id="choicesGrid" class="grid grid-cols-2 gap-4">
+                <button
+                    id="choiceBtn0"
+                    type="button"
+                    class="py-5 px-4 rounded-2xl bg-white border-2 border-slate-200 hover:border-slate-900 hover:bg-slate-50 active:scale-95 text-2xl font-extrabold text-slate-900 shadow-sm transition cursor-pointer"
+                >
+                    خيار 1
+                </button>
+                <button
+                    id="choiceBtn1"
+                    type="button"
+                    class="py-5 px-4 rounded-2xl bg-white border-2 border-slate-200 hover:border-slate-900 hover:bg-slate-50 active:scale-95 text-2xl font-extrabold text-slate-900 shadow-sm transition cursor-pointer"
+                >
+                    خيار 2
+                </button>
+            </div>
+        </section>
+
+        <!-- 3. شاشة الخسارة -->
+        <section id="loseScreen" class="hidden text-center py-4 space-y-6">
+            <div class="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-rose-100 text-rose-600 text-4xl">
+                😵
+            </div>
+
+            <div class="space-y-2">
+                <h2 id="loseTitle" class="text-3xl sm:text-4xl font-black text-rose-600">
+                    توترت!
+                </h2>
+                <p id="loseSubtitle" class="text-slate-600 text-base font-medium">
+                    وصلت إلى 0 / 10 — خطأ واحد يعيدك للصفر.
+                </p>
+            </div>
+
+            <button
+                id="retryBtn"
+                type="button"
+                class="w-full py-4 px-6 rounded-2xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white text-xl font-extrabold shadow-lg shadow-rose-600/25 transition cursor-pointer"
+            >
+                أعد المحاولة
+            </button>
+        </section>
+
+        <!-- 4. شاشة الفوز -->
+        <section id="winScreen" class="hidden text-center py-4 space-y-6">
+            <div class="inline-flex items-center justify-center w-24 h-24 rounded-full bg-amber-100 text-amber-500 text-5xl shadow-inner border-4 border-amber-200">
+                🏆
+            </div>
+
+            <div class="space-y-3">
+                <span class="inline-block px-4 py-1 rounded-full bg-emerald-100 text-emerald-700 text-sm font-extrabold">
+                    10 / 10 — أعصاب فولاذية!
+                </span>
+                <h2 class="text-3xl sm:text-4xl font-black text-slate-900 leading-snug">
+                    مبروك، الكنز بأحدى خزائن المطبخ!
+                </h2>
+            </div>
+
+            <button
+                id="playAgainBtn"
+                type="button"
+                class="w-full py-4 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xl font-extrabold shadow-lg shadow-emerald-600/25 transition cursor-pointer"
+            >
+                العب مرة أخرى
+            </button>
+        </section>
+
+    </main>
+
+    <script>
+        // =========================
+        // إعدادات وثوابت اللعبة
+        // =========================
+        const TARGET_SCORE = 10;
+
+        // الألوان المستخدمة مع تباين واضح للخط
+        const COLORS = [
+            { id: 'red',    label: 'أحمر', hex: '#dc2626', isYellow: false },
+            { id: 'blue',   label: 'أزرق', hex: '#2563eb', isYellow: false },
+            { id: 'green',  label: 'أخضر', hex: '#059669', isYellow: false },
+            { id: 'yellow', label: 'أصفر', hex: '#eab308', isYellow: true  }
+        ];
+
+        // قواعد اللعب
+        const RULES = {
+            COLOR: 'color', // اضغط لون الخط
+            WORD: 'word'    // اقرأ الكلمة
+        };
+
+        // عبارات ساخرة خفيفة عند الخسارة
+        const LOSE_MESSAGES = {
+            wrong: ['توترت!', 'انخدعت!', 'أعصابك خانتك!', 'بسرعة غلطت!'],
+            timeout: ['انتهى الوقت!', 'ترددت كثيرًا!', 'الوقت سرقك!']
+        };
+
+        // =========================
+        // عناصر الواجهة (DOM)
+        // =========================
+        const gameCard = document.getElementById('gameCard');
+        const startScreen = document.getElementById('startScreen');
+        const playScreen = document.getElementById('playScreen');
+        const loseScreen = document.getElementById('loseScreen');
+        const winScreen = document.getElementById('winScreen');
+
+        const startBtn = document.getElementById('startBtn');
+        const retryBtn = document.getElementById('retryBtn');
+        const playAgainBtn = document.getElementById('playAgainBtn');
+
+        const muteBtn = document.getElementById('muteBtn');
+        const muteIcon = document.getElementById('muteIcon');
+
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const ruleBanner = document.getElementById('ruleBanner');
+        const timerBar = document.getElementById('timerBar');
+        const stroopWord = document.getElementById('stroopWord');
+        const choiceBtn0 = document.getElementById('choiceBtn0');
+        const choiceBtn1 = document.getElementById('choiceBtn1');
+
+        const loseTitle = document.getElementById('loseTitle');
+        const loseSubtitle = document.getElementById('loseSubtitle');
+
+        const confettiCanvas = document.getElementById('confettiCanvas');
+        const confettiCtx = confettiCanvas.getContext('2d');
+
+        // =========================
+        // متغيرات حالة اللعبة
+        // =========================
+        let score = 0;
+        let currentRule = RULES.COLOR;
+        let roundsUntilRuleSwitch = 3;
+        let correctAnswerId = null;
+        let isPlaying = false;
+        let isMuted = false;
+
+        let roundDurationMs = 3000;
+        let roundStartTime = 0;
+        let timerRafId = null;
+
+        let audioCtx = null;
+
+        // متغيرات القصاصات الملونة
+        let confettiParticles = [];
+        let confettiRafId = null;
+
+        // =========================
+        // الصوتيات الخفيفة (Web Audio API)
+        // =========================
+        function ensureAudio() {
+            if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContextClass();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+        }
+
+        function playTone(freq, duration, type = 'sine', volume = 0.08, delay = 0) {
+            if (isMuted) return;
+            ensureAudio();
+            if (!audioCtx) return;
+
+            const now = audioCtx.currentTime + delay;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(volume, now + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc.start(now);
+            osc.stop(now + duration + 0.02);
+        }
+
+        function sfxCorrect() {
+            playTone(620, 0.09, 'triangle', 0.09);
+            playTone(840, 0.12, 'triangle', 0.06, 0.05);
+        }
+
+        function sfxLose() {
+            playTone(230, 0.18, 'sawtooth', 0.07);
+            playTone(165, 0.25, 'sawtooth', 0.06, 0.09);
+        }
+
+        function sfxWin() {
+            const notes = [523.25, 659.25, 783.99, 1046.5];
+            notes.forEach((freq, i) => {
+                playTone(freq, 0.24, 'triangle', 0.08, i * 0.09);
+            });
+        }
+
+        function sfxSwitch() {
+            playTone(440, 0.07, 'sine', 0.05);
+        }
+
+        // =========================
+        // إدارة الشاشات
+        // =========================
+        function showScreen(screenEl) {
+            [startScreen, playScreen, loseScreen, winScreen].forEach(el => {
+                el.classList.add('hidden');
+            });
+            screenEl.classList.remove('hidden');
+        }
+
+        // =========================
+        // منطق القواعد والأسئلة
+        // =========================
+        function randomInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        function updateRuleBanner(animate = false) {
+            if (currentRule === RULES.COLOR) {
+                ruleBanner.textContent = 'اضغط لون الخط!';
+                ruleBanner.className =
+                    'w-full py-3 px-4 rounded-2xl text-center font-black text-lg sm:text-xl transition-colors duration-200 border-2 bg-indigo-50 text-indigo-700 border-indigo-200';
+            } else {
+                ruleBanner.textContent = 'اقرأ الكلمة!';
+                ruleBanner.className =
+                    'w-full py-3 px-4 rounded-2xl text-center font-black text-lg sm:text-xl transition-colors duration-200 border-2 bg-amber-50 text-amber-800 border-amber-300';
+            }
+
+            if (animate) {
+                ruleBanner.classList.remove('animate-rule-pulse');
+                void ruleBanner.offsetWidth; // إعادة تفعيل الأنيميشن
+                ruleBanner.classList.add('animate-rule-pulse');
+            }
+        }
+
+        function getRoundDuration(currentScore) {
+            // يبدأ من 3000ms وينزل تدريجيًا حتى 1800ms في آخر سؤال
+            const minDuration = 1800;
+            const maxDuration = 3000;
+            const progress = Math.min(currentScore / (TARGET_SCORE - 1), 1);
+            return Math.round(maxDuration - (maxDuration - minDuration) * progress);
+        }
+
+        function nextRound() {
+            // تحديث عداد التقدم
+            scoreDisplay.textContent = `${score} / ${TARGET_SCORE}`;
+
+            // تبديل الأمر فجأة كل 2 إلى 4 أسئلة
+            let switched = false;
+            if (roundsUntilRuleSwitch <= 0) {
+                currentRule = currentRule === RULES.COLOR ? RULES.WORD : RULES.COLOR;
+                roundsUntilRuleSwitch = randomInt(2, 4);
+                switched = true;
+                sfxSwitch();
+            } else {
+                roundsUntilRuleSwitch--;
+            }
+
+            updateRuleBanner(switched);
+
+            // اختيار كلمة ولون خط مختلفين دائمًا
+            const wordObj = COLORS[randomInt(0, COLORS.length - 1)];
+            const remainingColors = COLORS.filter(c => c.id !== wordObj.id);
+            const inkObj = remainingColors[randomInt(0, remainingColors.length - 1)];
+
+            // تحديث الكلمة في منتصف الشاشة
+            stroopWord.textContent = wordObj.label;
+            stroopWord.style.color = inkObj.hex;
+            stroopWord.className = 'text-6xl sm:text-7xl font-black tracking-tight select-none animate-pop-in';
+            stroopWord.classList.add(inkObj.isYellow ? 'stroop-yellow-outline' : 'stroop-word-shadow');
+
+            // إعادة تشغيل حركة الظهور
+            void stroopWord.offsetWidth;
+
+            // تحديد الإجابة الصحيحة حسب الأمر الحالي
+            correctAnswerId = currentRule === RULES.COLOR ? inkObj.id : wordObj.id;
+
+            // تجهيز الزرّين (لون الخط + معنى الكلمة) بترتيب عشوائي
+            const options = Math.random() < 0.5 ? [inkObj, wordObj] : [wordObj, inkObj];
+
+            [choiceBtn0, choiceBtn1].forEach((btn, idx) => {
+                const opt = options[idx];
+                btn.textContent = opt.label;
+                btn.dataset.colorId = opt.id;
+            });
+
+            // بدء المؤقت التنازلي
+            roundDurationMs = getRoundDuration(score);
+            startTimer();
+        }
+
+        // =========================
+        // المؤقت (Progress Bar)
+        // =========================
+        function stopTimer() {
+            if (timerRafId) {
+                cancelAnimationFrame(timerRafId);
+                timerRafId = null;
+            }
+        }
+
+        function startTimer() {
+            stopTimer();
+            roundStartTime = performance.now();
+            timerBar.style.width = '100%';
+            timerBar.className = 'h-full bg-emerald-500 rounded-full transition-none';
+
+            function tick(now) {
+                if (!isPlaying) return;
+                const elapsed = now - roundStartTime;
+                const remaining = Math.max(0, roundDurationMs - elapsed);
+                const percent = (remaining / roundDurationMs) * 100;
+
+                timerBar.style.width = `${percent}%`;
+
+                // تغيير لون الشريط لرفع التوتر
+                if (percent < 30) {
+                    timerBar.className = 'h-full bg-rose-500 rounded-full transition-none';
+                } else if (percent < 60) {
+                    timerBar.className = 'h-full bg-amber-500 rounded-full transition-none';
+                }
+
+                if (remaining <= 0) {
+                    handleLose('timeout');
+                    return;
+                }
+
+                timerRafId = requestAnimationFrame(tick);
+            }
+
+            timerRafId = requestAnimationFrame(tick);
+        }
+
+        // =========================
+        // التفاعل مع الإجابات
+        // =========================
+        function handleChoice(chosenId) {
+            if (!isPlaying) return;
+            stopTimer();
+
+            if (chosenId === correctAnswerId) {
+                score++;
+                if (score >= TARGET_SCORE) {
+                    handleWin();
+                } else {
+                    sfxCorrect();
+                    nextRound();
+                }
+            } else {
+                handleLose('wrong');
+            }
+        }
+
+        function startGame() {
+            ensureAudio();
+            stopConfetti();
+            score = 0;
+            currentRule = Math.random() < 0.5 ? RULES.COLOR : RULES.WORD;
+            roundsUntilRuleSwitch = randomInt(2, 4);
+            isPlaying = true;
+
+            showScreen(playScreen);
+            nextRound();
+        }
+
+        function handleLose(reason) {
+            isPlaying = false;
+            stopTimer();
+            sfxLose();
+
+            const list = LOSE_MESSAGES[reason] || LOSE_MESSAGES.wrong;
+            loseTitle.textContent = list[randomInt(0, list.length - 1)];
+            loseSubtitle.textContent = `وصلت إلى ${score} / ${TARGET_SCORE} — خطأ واحد يعيدك للصفر.`;
+
+            // اهتزاز البطاقة
+            gameCard.classList.remove('animate-shake');
+            void gameCard.offsetWidth;
+            gameCard.classList.add('animate-shake');
+
+            showScreen(loseScreen);
+        }
+
+        function handleWin() {
+            isPlaying = false;
+            stopTimer();
+            scoreDisplay.textContent = `${TARGET_SCORE} / ${TARGET_SCORE}`;
+            sfxWin();
+
+            showScreen(winScreen);
+            startConfetti();
+        }
+
+        // =========================
+        // تأثير القصاصات الملونة (Confetti)
+        // =========================
+        function resizeConfettiCanvas() {
+            confettiCanvas.width = window.innerWidth;
+            confettiCanvas.height = window.innerHeight;
+        }
+
+        function startConfetti() {
+            resizeConfettiCanvas();
+            const palette = ['#dc2626', '#2563eb', '#059669', '#eab308', '#a855f7', '#f97316'];
+            confettiParticles = Array.from({ length: 110 }, () => ({
+                x: Math.random() * confettiCanvas.width,
+                y: -20 - Math.random() * confettiCanvas.height * 0.5,
+                w: 7 + Math.random() * 6,
+                h: 10 + Math.random() * 8,
+                color: palette[randomInt(0, palette.length - 1)],
+                vx: -2 + Math.random() * 4,
+                vy: 2.5 + Math.random() * 4,
+                rotation: Math.random() * Math.PI * 2,
+                vRot: -0.12 + Math.random() * 0.24
+            }));
+
+            function animateConfetti() {
+                confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+
+                confettiParticles.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.rotation += p.vRot;
+
+                    if (p.y > confettiCanvas.height + 20) {
+                        p.y = -20;
+                        p.x = Math.random() * confettiCanvas.width;
+                    }
+
+                    confettiCtx.save();
+                    confettiCtx.translate(p.x, p.y);
+                    confettiCtx.rotate(p.rotation);
+                    confettiCtx.fillStyle = p.color;
+                    confettiCtx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    confettiCtx.restore();
+                });
+
+                confettiRafId = requestAnimationFrame(animateConfetti);
+            }
+
+            stopConfetti();
+            confettiRafId = requestAnimationFrame(animateConfetti);
+        }
+
+        function stopConfetti() {
+            if (confettiRafId) {
+                cancelAnimationFrame(confettiRafId);
+                confettiRafId = null;
+            }
+            confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+        }
+
+        // =========================
+        // ربط الأحداث (Event Listeners)
+        // =========================
+        startBtn.addEventListener('click', startGame);
+        retryBtn.addEventListener('click', startGame);
+        playAgainBtn.addEventListener('click', startGame);
+
+        choiceBtn0.addEventListener('click', () => handleChoice(choiceBtn0.dataset.colorId));
+        choiceBtn1.addEventListener('click', () => handleChoice(choiceBtn1.dataset.colorId));
+
+        muteBtn.addEventListener('click', () => {
+            isMuted = !isMuted;
+            muteIcon.textContent = isMuted ? '🔇' : '🔊';
+        });
+
+        window.addEventListener('resize', resizeConfettiCanvas);
+        window.addEventListener('load', resizeConfettiCanvas);
+    </script>
+</body>
+</html>
